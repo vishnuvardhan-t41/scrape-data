@@ -101,7 +101,7 @@ def _parse_iso(ts: str) -> datetime | None:
     except Exception:
         return None
 
-
+ 
 def _week_of(ts_str: str) -> str | None:
     dt = _parse_iso(ts_str)
     if not dt:
