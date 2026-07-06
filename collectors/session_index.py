@@ -89,6 +89,7 @@ class _Acc:
         self.claude_dir = claude_dir
         self.first_dt: datetime | None = None
         self.last_dt: datetime | None = None
+        self.last_prompt_dt: datetime | None = None
         self.first_prompt = ""
         self.cwd: str | None = None
         self.user_msgs = 0
@@ -155,6 +156,8 @@ class _Acc:
                 )
             if is_human:
                 self.user_msgs += 1
+                if ts and (self.last_prompt_dt is None or ts > self.last_prompt_dt):
+                    self.last_prompt_dt = ts
                 if not self.first_prompt:
                     self.first_prompt = _extract_user_text(msg)[:500]
                 # idle "response time" = gap from last assistant reply to this human prompt
@@ -219,6 +222,7 @@ class _Acc:
             "git_commits": self.git_commits,
             "git_pushes": self.git_pushes,
             "first_prompt": self.first_prompt,
+            "last_prompt_ts": self.last_prompt_dt.isoformat() if self.last_prompt_dt else None,
             "user_interruptions": 0,            # not reliably in JSONL — approximated (R7)
             "user_response_times": self.response_times,
             "tool_errors": self.tool_errors,
@@ -353,7 +357,7 @@ def _scan_subagents_for_web_tools(
 
 # Fields JSONL can't reliably derive — overlay from telemetry where it exists.
 # (Everything else — lines, tools, tokens, duration — comes from JSONL.)
-_TELEMETRY_ENRICH_FIELDS = ("user_interruptions",)
+_TELEMETRY_ENRICH_FIELDS = ("last_prompt_ts", "user_interruptions")
 
 
 def merge_jsonl_primary(jsonl_derived: list[dict], telemetry: list[dict]) -> list[dict]:

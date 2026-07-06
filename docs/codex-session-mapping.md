@@ -2,7 +2,7 @@
 
 How a Codex (OpenAI / GPT-5.x) rollout `.jsonl` is normalized into the same
 records the Claude collectors emit, and exactly which `scrape_data` column each
-Codex field lands in. Implemented by [`collectors/codex_sessions.py`](../collectors/codex_sessions.py).
+Codex field lands in. Implemented by [`collectors/codex/sessions.py`](../collectors/codex/sessions.py).
 
 The guiding rule: **emit the identical record shapes the Claude collectors
 produce** so `central_store.push()` and every computer work unchanged. Codex
@@ -128,4 +128,3 @@ Codex has no single `permissionMode`; it is derived per turn from
 | `agent_tasks` / `background_tasks` | Codex has no Task/Agent or background-task primitive in the rollout | n/a today |
 | `plans` | Claude writes `plans/*.md`; Codex `update_plan` lives only inline in the rollout | parse `update_plan` calls into a plans equivalent |
 | `app_state` | from Claude's `.claude.json`; no Codex analog | `~/.codex/config` (startups not tracked) |
-

@@ -21,7 +21,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from collectors import discover, session_meta, session_index, sessions, facets, app_state, plans, plugins, settings, agent_tasks, codex_sessions
+from collectors import discover, session_meta, session_index, sessions, facets, app_state, plans, plugins, settings, agent_tasks
+from collectors.codex import sessions as codex_sessions
 from central_store import CentralStore
 
 logger = logging.getLogger(__name__)

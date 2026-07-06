@@ -28,6 +28,16 @@ secrets.json
 metrics.json
 metrics_*.json
 
+# Local data artifacts
+*.dump
+*.dump.sql
+*.sqlite.dump.sql
+codex-session.jsonl
+rollout-*.jsonl
+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-*.jsonl
+db-*.rds.amazonaws.com
+db-*.rds.amazonaws.com.dump.sql
+
 # OS
 .DS_Store
 Thumbs.db

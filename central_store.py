@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS session_metas (
     uses_web_search         INTEGER DEFAULT 0,
     uses_web_fetch          INTEGER DEFAULT 0,
     first_prompt            TEXT,
+    last_prompt_ts          TEXT,
     ai_title                TEXT,
     tool_counts             TEXT DEFAULT '{}',
     languages               TEXT DEFAULT '{}',
@@ -216,6 +217,7 @@ CREATE TABLE IF NOT EXISTS scrape_data.session_metas (
     git_commits             INTEGER DEFAULT 0,
     git_pushes              INTEGER DEFAULT 0,
     first_prompt            TEXT,
+    last_prompt_ts          TIMESTAMPTZ,
     user_interruptions      INTEGER DEFAULT 0,
     tool_errors             INTEGER DEFAULT 0,
     uses_task_agent         BOOLEAN DEFAULT FALSE,
@@ -285,6 +287,7 @@ CREATE TABLE IF NOT EXISTS scrape_data.plans (
 ALTER TABLE scrape_data.session_metas ADD COLUMN IF NOT EXISTS ai_title    TEXT;
 ALTER TABLE scrape_data.session_metas ADD COLUMN IF NOT EXISTS agent_names JSONB DEFAULT '[]';
 ALTER TABLE scrape_data.session_metas ADD COLUMN IF NOT EXISTS source      TEXT;
+ALTER TABLE scrape_data.session_metas ADD COLUMN IF NOT EXISTS last_prompt_ts TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS scrape_data.agent_tasks (
     id               BIGSERIAL PRIMARY KEY,
@@ -348,7 +351,7 @@ _SM_COLS = [
     "session_id", "developer_key", "claude_dir", "account_type", "project_path",
     "start_time", "week", "date", "duration_minutes", "user_message_count",
     "assistant_message_count", "lines_added", "lines_removed", "files_modified",
-    "git_commits", "git_pushes", "first_prompt", "user_interruptions", "tool_errors",
+    "git_commits", "git_pushes", "first_prompt", "last_prompt_ts", "user_interruptions", "tool_errors",
     "uses_task_agent", "uses_mcp", "uses_web_search", "uses_web_fetch",
     "input_tokens", "output_tokens", "tool_counts", "languages", "user_response_times",
     "ai_title", "agent_names",
@@ -414,6 +417,7 @@ class _BaseStore:
                 "uses_web_search":         int(bool(meta.get("uses_web_search", False))),
                 "uses_web_fetch":          int(bool(meta.get("uses_web_fetch", False))),
                 "first_prompt":            meta.get("first_prompt"),
+                "last_prompt_ts":          meta.get("last_prompt_ts"),
                 "ai_title":                meta.get("ai_title"),
                 "tool_counts":             _dumps(meta.get("tool_counts") or {}),
                 "languages":               _dumps(meta.get("languages") or {}),
@@ -581,7 +585,7 @@ class _BaseStore:
             "input_tokens", "output_tokens", "lines_added", "lines_removed", "files_modified",
             "git_commits", "git_pushes", "tool_errors", "user_interruptions",
             "uses_task_agent", "uses_mcp", "uses_web_search", "uses_web_fetch",
-            "first_prompt", "ai_title", "tool_counts", "languages", "user_response_times",
+            "first_prompt", "last_prompt_ts", "ai_title", "tool_counts", "languages", "user_response_times",
             "agent_names",
         )
         sel = ", ".join(_SM_FIELDS)
@@ -751,6 +755,7 @@ class _SQLiteStore(_BaseStore):
                 if stmt:
                     self._conn.execute(stmt)
             self._conn.commit()
+            self._ensure_columns()
 
     def _fmt(self, sql: str) -> str:
         return sql.replace("{p}", "?")
@@ -777,6 +782,12 @@ class _SQLiteStore(_BaseStore):
             f"INSERT OR REPLACE INTO {table} ({cols}) VALUES ({ph})", vals
         )
         return cur.rowcount
+
+    def _ensure_columns(self) -> None:
+        cols = {row[1] for row in self._conn.execute("PRAGMA table_info(session_metas)").fetchall()}
+        if "last_prompt_ts" not in cols:
+            self._conn.execute("ALTER TABLE session_metas ADD COLUMN last_prompt_ts TEXT")
+            self._conn.commit()
 
     def _migrate_from_blob_schema(self) -> None:
         """One-time migration from JSON-blob schema to normalized columns."""
@@ -845,8 +856,8 @@ class _SQLiteStore(_BaseStore):
                 "input_tokens, output_tokens, lines_added, lines_removed, files_modified, "
                 "git_commits, git_pushes, tool_errors, user_interruptions, "
                 "uses_task_agent, uses_mcp, uses_web_search, uses_web_fetch, "
-                "first_prompt, ai_title, tool_counts, languages, user_response_times, agent_names) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "first_prompt, last_prompt_ts, ai_title, tool_counts, languages, user_response_times, agent_names) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     d.get("session_id"), d.get("developer_key", ""),
                     d.get("week"), d.get("date"), d.get("pushed_at", now),
@@ -864,7 +875,7 @@ class _SQLiteStore(_BaseStore):
                     int(bool(d.get("uses_mcp", False))),
                     int(bool(d.get("uses_web_search", False))),
                     int(bool(d.get("uses_web_fetch", False))),
-                    d.get("first_prompt"), d.get("ai_title"),
+                    d.get("first_prompt"), d.get("last_prompt_ts"), d.get("ai_title"),
                     _dumps(d.get("tool_counts") or {}),
                     _dumps(d.get("languages") or {}),
                     _dumps(d.get("user_response_times") or []),
@@ -1033,6 +1044,7 @@ class _PostgresStore:
                 meta.get("git_commits", 0),
                 meta.get("git_pushes", 0),
                 meta.get("first_prompt"),
+                meta.get("last_prompt_ts"),
                 meta.get("user_interruptions", 0),
                 meta.get("tool_errors", 0),
                 bool(meta.get("uses_task_agent", False)),
@@ -1056,7 +1068,7 @@ class _PostgresStore:
                     start_time, week, date, duration_minutes,
                     user_message_count, assistant_message_count,
                     lines_added, lines_removed, files_modified, git_commits, git_pushes,
-                    first_prompt, user_interruptions, tool_errors,
+                    first_prompt, last_prompt_ts, user_interruptions, tool_errors,
                     uses_task_agent, uses_mcp, uses_web_search, uses_web_fetch,
                     input_tokens, output_tokens,
                     tool_counts, languages, user_response_times, source, pushed_at
@@ -1412,6 +1424,9 @@ class _PostgresStore:
             st = d.get("start_time")
             if st and hasattr(st, "isoformat"):
                 d["start_time"] = st.isoformat()
+            lpt = d.get("last_prompt_ts")
+            if lpt and hasattr(lpt, "isoformat"):
+                d["last_prompt_ts"] = lpt.isoformat()
             # DATE comes back as date object — convert to string
             dt = d.get("date")
             if dt and hasattr(dt, "isoformat"):

@@ -194,6 +194,8 @@ scrape_data/
     plans.py           counts plans/*.md files
     plugins.py         reads installed_plugins.json
     settings.py        reads settings.json
+    codex/             Codex-specific collectors
+      sessions.py      parses Codex rollouts into shared record shapes
   computers/           MetricComputer subclasses on a singleton registry
     base.py            ComputeContext + MetricComputer ABC
     registry.py        topo-orders deps; runs metric + score phases
